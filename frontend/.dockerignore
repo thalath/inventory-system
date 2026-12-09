@@ -1,0 +1,13 @@
+node_modules
+.next
+out
+.turbo
+.git
+.env
+.env.*
+npm-debug.log*
+*.log
+*.tsbuildinfo
+coverage
+.DS_Store
+Thumbs.db

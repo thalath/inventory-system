@@ -1,0 +1,25 @@
+services:
+  postgres:
+    restart: unless-stopped
+    ports: !reset []
+
+  migrate:
+    environment:
+      ENV: ${ENV:-production}
+
+  backend:
+    restart: unless-stopped
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
+    environment:
+      ENV: ${ENV:-production}
+
+  frontend:
+    restart: unless-stopped
+
+  caddy:
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?SITE_ADDRESS must be set to your domain in .env}
+    ports: !override
+      - "80:80"
+      - "443:443"

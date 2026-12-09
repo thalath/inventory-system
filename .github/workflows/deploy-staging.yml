@@ -1,0 +1,113 @@
+name: Deploy Staging
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows:
+      - CI
+    types:
+      - completed
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to Staging VPS
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    env:
+      STAGING_HOST: ${{ secrets.STAGING_HOST }}
+      STAGING_USER: ${{ secrets.STAGING_USER }}
+      STAGING_DOMAIN: ${{ secrets.STAGING_DOMAIN }}
+      STAGING_APP_DIR: ${{ vars.STAGING_APP_DIR || '/opt/inventory-system' }}
+    steps:
+      - name: Validate required secrets
+        run: |
+          missing=0
+          for name in STAGING_HOST STAGING_USER STAGING_DOMAIN; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing required GitHub secret: ${name}"
+              missing=1
+            fi
+          done
+          if [ -z "${STAGING_SSH_KEY}" ]; then
+            echo "::error::Missing required GitHub secret: STAGING_SSH_KEY"
+            missing=1
+          fi
+          exit "${missing}"
+        env:
+          STAGING_SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+
+      - name: Configure SSH client
+        env:
+          STAGING_SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+        run: |
+          mkdir -p "${HOME}/.ssh"
+          chmod 700 "${HOME}/.ssh"
+          printf '%s\n' "${STAGING_SSH_KEY}" > "${HOME}/.ssh/deploy_key"
+          chmod 600 "${HOME}/.ssh/deploy_key"
+          ssh-keyscan -H "${STAGING_HOST}" >> "${HOME}/.ssh/known_hosts"
+          chmod 644 "${HOME}/.ssh/known_hosts"
+
+      - name: Pull latest code, run migrations, and update services on VPS
+        run: |
+          ssh -i "${HOME}/.ssh/deploy_key" \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            "${STAGING_USER}@${STAGING_HOST}" \
+            "APP_DIR='${STAGING_APP_DIR}' bash -s" <<'EOF'
+          set -euo pipefail
+
+          cd "${APP_DIR}"
+
+          if [ ! -f .env ]; then
+            echo "ERROR: ${APP_DIR}/.env is missing on the VPS. See docs/DEPLOY.md." >&2
+            exit 1
+          fi
+
+          git fetch --prune origin main
+          git checkout main
+          git pull --ff-only origin main
+
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml build
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm migrate
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --remove-orphans
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml ps
+          EOF
+
+      - name: Verify HTTPS health endpoint and frontend
+        run: |
+          ready_url="https://${STAGING_DOMAIN}/api/v1/health/ready"
+          web_url="https://${STAGING_DOMAIN}/"
+
+          echo "Waiting for ${ready_url} ..."
+          body=""
+          for attempt in $(seq 1 12); do
+            if body="$(curl -sfS --max-time 10 "${ready_url}")"; then
+              if echo "${body}" | grep -q '"db":"ok"'; then
+                echo "Readiness check passed on attempt ${attempt}: ${body}"
+                break
+              fi
+            fi
+            echo "Attempt ${attempt}/12 not ready yet; retrying in 5s..."
+            sleep 5
+          done
+
+          if ! echo "${body}" | grep -q '"db":"ok"'; then
+            echo "::error::Staging readiness check failed at ${ready_url}. Last body: ${body}"
+            exit 1
+          fi
+
+          curl -sfS --max-time 10 -o /dev/null "${web_url}"
+          echo "Frontend HTTPS check passed at ${web_url}."
+
+      - name: Clean up SSH key
+        if: always()
+        run: rm -f "${HOME}/.ssh/deploy_key"

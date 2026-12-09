@@ -1,0 +1,42 @@
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+.turbo/
+npm-debug.log*
+*.tsbuildinfo
+next-env.d.ts
+
+# Logs & Backups
+*.log
+*.dump
+*.sql.age
+*.sql.gpg
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
+*.swo
