@@ -46,15 +46,33 @@ jobs:
           STAGING_SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
 
       - name: Configure SSH client
+        shell: bash
         env:
           STAGING_SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
         run: |
+          set -euo pipefail
+
+          echo "Preparing SSH directory..."
           mkdir -p "${HOME}/.ssh"
           chmod 700 "${HOME}/.ssh"
+
+          echo "Installing private key..."
           printf '%s\n' "${STAGING_SSH_KEY}" > "${HOME}/.ssh/deploy_key"
           chmod 600 "${HOME}/.ssh/deploy_key"
-          ssh-keyscan -H "${STAGING_HOST}" >> "${HOME}/.ssh/known_hosts"
+
+          echo "Checking SSH connectivity..."
+          if ! nc -vz -w 10 "${STAGING_HOST}" 22; then
+            echo "::error::Cannot connect to VPS SSH port 22."
+            exit 1
+          fi
+
+          echo "Collecting SSH host fingerprint..."
+          ssh-keyscan -T 10 -p 22 -H "${STAGING_HOST}" \
+            >> "${HOME}/.ssh/known_hosts"
+
           chmod 644 "${HOME}/.ssh/known_hosts"
+
+          echo "SSH configuration completed."
 
       - name: Pull latest code, run migrations, and update services on VPS
         run: |
