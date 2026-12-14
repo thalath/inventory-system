@@ -1,4 +1,4 @@
-.PHONY: up down lint test codegen check
+.PHONY: up down seed lint test codegen check
 
 PYTHON ?= python
 COMPOSE ?= docker compose --env-file .env.example
@@ -9,6 +9,9 @@ up:
 down:
 	$(COMPOSE) down
 
+seed:
+	$(PYTHON) backend/scripts/seed_dev.py
+
 lint:
 	ruff check backend
 	mypy --config-file backend/pyproject.toml backend/app
@@ -18,7 +21,7 @@ lint:
 test:
 	alembic -c backend/alembic.ini upgrade head
 	pytest -c backend/pytest.ini backend/tests -v
-	node --test frontend/src/lib/api/client.test.mts
+	node --test "frontend/src/**/*.test.mts"
 
 codegen:
 	$(PYTHON) backend/scripts/export_openapi.py

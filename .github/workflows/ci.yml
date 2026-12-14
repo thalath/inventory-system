@@ -130,7 +130,7 @@ jobs:
         run: npm --prefix frontend run typecheck
 
       - name: Run unit tests
-        run: node --test frontend/src/lib/api/client.test.mts
+        run: node --test "frontend/src/**/*.test.mts"
 
       - name: Build Next.js production bundle
         run: npm --prefix frontend run build

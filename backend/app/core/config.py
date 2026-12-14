@@ -13,6 +13,11 @@ class Settings(BaseSettings):
         "postgresql+psycopg://inventory:inventory_dev_password@localhost:5433/inventory"
     )
     CORS_ORIGINS: str = "http://localhost,http://localhost:3000"
+    JWT_SECRET_KEY: str = "dev-only-change-me-in-production-min-32-bytes"
+    JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+    COOKIE_SECURE: bool = False
+    REFRESH_COOKIE_NAME: str = "ims_refresh_token"
 
     @property
     def cors_origins_list(self) -> list[str]:

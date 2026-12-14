@@ -102,6 +102,13 @@ POSTGRES_PASSWORD=REPLACE_WITH_STRONG_RANDOM_PASSWORD
 CORS_ORIGINS=https://staging.example.com
 NEXT_PUBLIC_API_BASE_URL=/api/v1
 
+# Auth & Session Cookies (M1+)
+# Generate JWT_SECRET_KEY with: openssl rand -hex 32 (at least 32 bytes)
+JWT_SECRET_KEY=REPLACE_WITH_STRONG_RANDOM_SECRET_AT_LEAST_32_BYTES
+JWT_ACCESS_TOKEN_EXPIRE_MINUTES=15
+REFRESH_TOKEN_EXPIRE_DAYS=7
+COOKIE_SECURE=true
+
 # Caddy auto-TLS domain (must match DNS A-record)
 SITE_ADDRESS=staging.example.com
 EOF
@@ -109,10 +116,13 @@ EOF
 chmod 600 /opt/inventory-system/.env
 ```
 
-Generate a strong password easily with:
+Generate strong random values for `POSTGRES_PASSWORD` and `JWT_SECRET_KEY` with:
 ```bash
 openssl rand -base64 32
+openssl rand -hex 32
 ```
+
+> **Note:** Always set `COOKIE_SECURE=true` in staging and production so the HTTP-only refresh cookie is only transmitted over HTTPS.
 
 ---
 
@@ -157,6 +167,22 @@ Expected response (`200 OK` over valid Caddy-issued HTTPS):
 ```
 
 Open `https://<STAGING_DOMAIN>` in a browser and confirm the green **Operational** status page displays API status, DB status, organization name, and base currency.
+
+### Optional One-Time Staging Demo Seed (M1+)
+To populate the staging environment with the demo users (`admin@ims.local`, `manager@ims.local`, `staff@ims.local`), two active locations (`WH-MAIN`, `STORE-01`), and sample SKU variants, run the idempotent seed script once inside the `backend` container with a strong password:
+
+```bash
+cd /opt/inventory-system
+docker compose -f docker-compose.yml -f docker-compose.prod.yml exec \
+  -e SEED_DEFAULT_PASSWORD='REPLACE_WITH_STAGING_DEMO_PASSWORD' \
+  backend python scripts/seed_dev.py
+```
+
+> **Security note:** Never leave the default development password (`ChangeMe123!`) on an internet-facing staging server; always pass a unique `SEED_DEFAULT_PASSWORD` and do not run `seed_dev.py` against production data.
+
+After seeding, you can walk through the M1 demo at `https://<STAGING_DOMAIN>/login`:
+- Log in as `staff@ims.local` and verify deducting below zero is blocked (`409 NEGATIVE_STOCK_BLOCKED`) with no override option.
+- Log in as `manager@ims.local`, receive stock on `/movements/receive` (confirming MWA recalculation), transfer stock atomically between `WH-MAIN` and `STORE-01` on `/movements/transfer`, execute a reason-coded adjustment on `/movements/adjust`, and execute a negative-stock override with a mandatory reason.
 
 ---
 
